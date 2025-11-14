@@ -220,6 +220,9 @@ const commonCommands = ['turn_on', 'turn_off', 'toggle'] as const;
 const coverCommands = [...commonCommands, 'open', 'close', 'stop', 'set_position', 'set_tilt_position'] as const;
 const climateCommands = [...commonCommands, 'set_temperature', 'set_hvac_mode', 'set_fan_mode', 'set_humidity'] as const;
 
+// Create unique command list to avoid duplicate enums
+const allCommands = Array.from(new Set([...commonCommands, ...coverCommands, ...climateCommands]));
+
 interface HassEntity {
   entity_id: string;
   state: string;
@@ -287,13 +290,15 @@ interface HacsResponse {
   repositories: HacsRepository[];
 }
 
+type AutomationConfigEntry = Record<string, unknown>;
+
 interface AutomationConfig {
   alias: string;
   description?: string;
   mode?: 'single' | 'parallel' | 'queued' | 'restart';
-  trigger: any[];
-  condition?: any[];
-  action: any[];
+  trigger: AutomationConfigEntry[];
+  condition?: AutomationConfigEntry[];
+  action: AutomationConfigEntry[];
 }
 
 interface AutomationResponse {
@@ -416,7 +421,7 @@ async function main() {
     name: 'control',
     description: 'Control Home Assistant devices and services',
     parameters: z.object({
-      command: z.enum([...commonCommands, ...coverCommands, ...climateCommands])
+      command: z.enum(allCommands as [string, ...string[]])
         .describe('The command to execute'),
       entity_id: z.string().describe('The entity ID to control'),
       // Common parameters
@@ -985,6 +990,8 @@ async function main() {
   tools.push(packageTool);
 
   // Extend the automation tool with more functionality
+  const automationConfigEntrySchema = z.record(z.unknown());
+
   const automationConfigTool = {
     name: 'automation_config',
     description: 'Advanced automation configuration and management',
@@ -995,9 +1002,9 @@ async function main() {
         alias: z.string().describe('Friendly name for the automation'),
         description: z.string().optional().describe('Description of what the automation does'),
         mode: z.enum(['single', 'parallel', 'queued', 'restart']).optional().describe('How multiple triggerings are handled'),
-        trigger: z.array(z.any()).describe('List of triggers'),
-        condition: z.array(z.any()).optional().describe('List of conditions'),
-        action: z.array(z.any()).describe('List of actions'),
+        trigger: z.array(automationConfigEntrySchema).describe('List of triggers'),
+        condition: z.array(automationConfigEntrySchema).optional().describe('List of conditions'),
+        action: z.array(automationConfigEntrySchema).describe('List of actions'),
       }).optional().describe('Automation configuration (required for create and update)'),
     }),
     execute: async (params: AutomationConfigParams) => {
